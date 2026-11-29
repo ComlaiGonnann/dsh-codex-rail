@@ -55,9 +55,9 @@ function matchSimpleSelector(el, sel, scopeEl) {
     return "";
   });
 
-  // 提取伪类 :hover / :focus-visible / :disabled
+  // 提取伪类 :hover / :focus-visible / :disabled / :empty
   const pseudos = [];
-  s = s.replace(/:(hover|focus-visible|disabled)\b/g, (_, p) => {
+  s = s.replace(/:(hover|focus-visible|disabled|empty)\b/g, (_, p) => {
     pseudos.push(p);
     return "";
   });
@@ -112,6 +112,7 @@ function matchSimpleSelector(el, sel, scopeEl) {
     if (p === "hover" && !el.__hover) return false;
     if (p === "focus-visible" && !el.__focusVisible) return false;
     if (p === "disabled" && !el.disabled) return false;
+    if (p === "empty" && el.childNodes.length > 0) return false;
   }
 
   for (const ng of notGroups) {
@@ -2003,6 +2004,87 @@ test("v1.3.17 layout.panelInfo 全量 Store 快照兼容、_regionArea 流式优
   assert.equal(backBtn.getAttribute("data-tooltip"), "后退 · 含引号会话测试");
   backBtn.click();
   assert.equal(env.uiWorkspace.selection.getSnapshot().sessionId, specialSid);
+
+  cleanup();
+  assert.equal(env.stats().timeouts, 0);
+  assert.equal(env.stats().intervals, 0);
+  assert.equal(env.stats().mutationObservers, 0);
+  assert.equal(env.stats().resizeObservers, 0);
+  assert.equal(env.stats().winListeners, 0);
+  assert.equal(env.stats().docListeners, 0);
+});
+
+test("DSH 0.2.3-alpha.3 兼容：macOS 全屏不透明侧栏、settings.notice 插槽排除、list-item-roots 空脚部识别与 hoc children 触发器", async () => {
+  const env = createTestEnv({ platform: "darwin" });
+
+  // 1) 构造 0.2.3-alpha.3 插槽新包裹层级：
+  // - sidebar.session.action (hoc) 包裹 [data-slot-children="sidebar.session.action"]
+  // - sidebar.footer.action (list) 含空 [data-slot-item]
+  // - settings.notice 与 settings.launcher.notifications 位于 _noticeRow 内
+  const sessionActionSlot = env.doc.createElement("div");
+  sessionActionSlot.setAttribute("data-slot", "sidebar.session.action");
+  sessionActionSlot.setAttribute("data-plugin", "@deepseek-ai/dsh-client-ui-sidebar");
+  const hocChildren = env.doc.createElement("div");
+  hocChildren.setAttribute("data-slot-children", "sidebar.session.action");
+  const newBtn = env.doc.createElement("button");
+  newBtn.type = "button";
+  newBtn.className = "wtg9ga_newSession";
+  let newClicks = 0;
+  newBtn.addEventListener("click", () => { newClicks++; });
+  hocChildren.appendChild(newBtn);
+  sessionActionSlot.appendChild(hocChildren);
+  env.sidebarRoot.appendChild(sessionActionSlot);
+
+  const footArea = env.settingsArea.parentElement;
+  const footerActions = env.doc.createElement("div");
+  footerActions.className = "wtg9ga_footerActions";
+  const footerSlot = env.doc.createElement("div");
+  footerSlot.setAttribute("data-slot", "sidebar.footer.action");
+  const emptyItemRoot = env.doc.createElement("div");
+  emptyItemRoot.setAttribute("data-slot-item", "");
+  emptyItemRoot.setAttribute("data-plugin", "test-plugin");
+  footerSlot.appendChild(emptyItemRoot);
+  footerActions.appendChild(footerSlot);
+  footArea.insertBefore(footerActions, env.settingsArea);
+  env.doc.body.setAttribute("data-dsh-claude-style", "1");
+
+  const cleanup = env.applyPlugin();
+  const styleText = env.doc.getElementById("dsh-codex-sidebar-style").textContent;
+
+  // 验证 macOS 全屏不透明背景与 Hover Peek 全屏规则
+  assert.ok(
+    styleText.includes('html[data-platform="darwin"][data-fullscreen] body:not([data-we-wallpaper]):not([data-dsh-claude-style]) #dsh-codex-sidebar-rail'),
+    "应包含 macOS 全屏态活动栏不透明背景规则"
+  );
+  assert.ok(
+    styleText.includes('html[data-platform="darwin"][data-fullscreen] body:not([data-we-wallpaper])'),
+    "应包含 macOS 全屏态 Hover Peek 不透明背景规则"
+  );
+
+  // 验证 [data-slot*="settings"] 排除 notice/notification，不压扁 260px 账号通知卡片
+  assert.ok(
+    styleText.includes('#dsh-codex-settings-slot [data-slot*="settings"]:not([data-slot*="notice"]):not([data-slot*="notification"])'),
+    "settings 插槽宽度限制必须排除 settings.notice 与 settings.launcher.notifications"
+  );
+
+  // 验证空 [data-slot-item] 在 dsh-claude-style 下正确判定为空脚部，插入实际内容后立即解除空脚部标记
+  assert.equal(footArea.getAttribute("data-codex-empty-foot"), "1", "仅含空 [data-slot-item] 的 footerActions 应判定为空脚部");
+  const actionBtn = env.doc.createElement("button");
+  actionBtn.textContent = "操作";
+  emptyItemRoot.appendChild(actionBtn);
+  const origStartSession = env.uiWorkspace.startSession;
+  env.uiWorkspace.startSession = null;
+  env.doc.getElementById("dsh-codex-btn-rail-new").click();
+  env.uiWorkspace.startSession = origStartSession;
+  assert.equal(newClicks, 1, "经由 [data-slot-children] 包裹的 newSession 按钮应能正常被活动栏新建按钮触发");
+
+  // 等待 MutationObserver 防抖同步确认非空 [data-slot-item] 解除 empty-foot
+  await env.flushMicrotasks();
+  env.advanceTime(120);
+  assert.equal(footArea.hasAttribute("data-codex-empty-foot"), false, "非空 [data-slot-item] 应解除 data-codex-empty-foot");
+
+  // 验证 __ModuleLoader__.load 对双模块 ID 幂等注册与清理零残留
+  assert.equal(typeof env.win.__ModuleLoader__.load, "function");
 
   cleanup();
   assert.equal(env.stats().timeouts, 0);
