@@ -1618,7 +1618,7 @@ test("性能优化：零根级 :has()、零通配符拖拽 CSS、GPU 幽灵分�
   // 9) 卸载清理零残留（包括幽灵分割线 DOM 与 html 上的 data-codex-* 属性）
   cleanup();
   assert.equal(env.doc.getElementById("dsh-codex-drag-sash"), null, "卸载后应彻底移除幽灵分割线节点");
-  for (const attr of ["data-codex-drawer", "data-codex-collapsed", "data-codex-peeking", "data-codex-wallpaper", "data-codex-dragging"]) {
+  for (const attr of ["data-codex-has-sidebar", "data-codex-drawer", "data-codex-collapsed", "data-codex-peeking", "data-codex-wallpaper", "data-codex-dragging"]) {
     assert.equal(html.hasAttribute(attr), false, `卸载后 html 不得残留 ${attr}`);
   }
   assert.equal(env.stats().timeouts, 0);
@@ -2087,6 +2087,62 @@ test("DSH 0.2.3-alpha.3 兼容：macOS 全屏不透明侧栏、settings.notice �
   assert.equal(typeof env.win.__ModuleLoader__.load, "function");
 
   cleanup();
+  assert.equal(env.stats().timeouts, 0);
+  assert.equal(env.stats().intervals, 0);
+  assert.equal(env.stats().mutationObservers, 0);
+  assert.equal(env.stats().resizeObservers, 0);
+  assert.equal(env.stats().winListeners, 0);
+  assert.equal(env.stats().docListeners, 0);
+});
+
+test("DSH 0.2.3-alpha.4 兼容：空侧栏插槽（sidebarOccupied=false）零留白让位、动态挂载/卸载与抽屉 transform:none 浮层隔离", async () => {
+  const env = createTestEnv({ sbPrefix: "hHd-Xa", afPrefix: "pI_x6G" });
+
+  // 1) 模拟 DSH 0.2.3-alpha.4 sidebarOccupied=false：sidebarCol 存在但内部为空，frame 标记 data-sidebar-collapsed
+  const savedSidebarRoot = env.sidebarRoot;
+  savedSidebarRoot.remove();
+  env.frame.setAttribute("data-sidebar-collapsed", "true");
+
+  const cleanup = env.applyPlugin();
+  const html = env.doc.documentElement;
+  const styleText = env.doc.getElementById("dsh-codex-sidebar-style").textContent;
+
+  // CSS 留白与标题栏菜单偏移必须受 data-codex-has-sidebar 门控，且 :has() 严格维持 2 行
+  assert.ok(styleText.includes("html[data-codex-has-sidebar]:not([data-codex-drawer]) #root"), "#root 48px 让位必须受 data-codex-has-sidebar 门控");
+  assert.ok(styleText.includes("html[data-codex-has-sidebar][data-windows-titlebar]:not([data-fullscreen])"), "Windows 标题栏菜单起点偏移必须受 data-codex-has-sidebar 门控");
+  const hasLines = styleText.split("\n").filter((line) => line.includes(":has("));
+  assert.equal(hasLines.length, 2, "全样式表 :has() 必须严格维持 2 行");
+
+  // 不得在抽屉模式下对 sidebarCol 强加 transform，保留 DSH 0.2.3-alpha.4 transform: none 修复
+  assert.equal(/data-sidebar-drawer[^\n{]*sidebarCol\s*\{[^}]*transform\s*:/.test(styleText), false, "不得在抽屉模式下覆写 sidebarCol transform");
+
+  // 空侧栏启动时不得占位、不得挂载活动栏或标题栏导航
+  assert.equal(html.hasAttribute("data-codex-has-sidebar"), false, "空侧栏时不应设置 data-codex-has-sidebar");
+  assert.equal(env.doc.getElementById("dsh-codex-sidebar-rail"), null, "空侧栏时不应挂载活动栏");
+  assert.equal(env.doc.getElementById("dsh-codex-titlebar-nav"), null, "空侧栏时不应挂载标题栏导航");
+
+  // 2) 后续 sidebar 插件异步挂载（sidebarOccupied -> true）：自动激活活动栏与顶栏导航
+  env.frame.removeAttribute("data-sidebar-collapsed");
+  env.sidebarCol.appendChild(savedSidebarRoot);
+  await env.flushMicrotasks();
+  env.advanceTime(120);
+
+  assert.equal(html.getAttribute("data-codex-has-sidebar"), "1", "侧栏挂载后应激活 data-codex-has-sidebar");
+  assert.ok(env.doc.getElementById("dsh-codex-sidebar-rail"), "侧栏挂载后应自动构建活动栏");
+  assert.ok(env.doc.getElementById("dsh-codex-titlebar-nav"), "侧栏挂载后应自动构建标题栏导航");
+
+  // 3) 运行时侧栏卸载（sidebarOccupied -> false）：立即回收活动栏、顶栏导航并还原 settingsArea
+  savedSidebarRoot.remove();
+  env.frame.setAttribute("data-sidebar-collapsed", "true");
+  await env.flushMicrotasks();
+  env.advanceTime(120);
+
+  assert.equal(html.hasAttribute("data-codex-has-sidebar"), false, "侧栏卸载后应清除 data-codex-has-sidebar");
+  assert.equal(env.doc.getElementById("dsh-codex-sidebar-rail"), null, "侧栏卸载后应移除活动栏");
+  assert.equal(env.doc.getElementById("dsh-codex-titlebar-nav"), null, "侧栏卸载后应移除标题栏导航");
+
+  cleanup();
+  assert.equal(html.hasAttribute("data-codex-has-sidebar"), false);
   assert.equal(env.stats().timeouts, 0);
   assert.equal(env.stats().intervals, 0);
   assert.equal(env.stats().mutationObservers, 0);
