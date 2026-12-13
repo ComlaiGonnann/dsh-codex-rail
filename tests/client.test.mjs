@@ -2150,3 +2150,72 @@ test("DSH 0.2.3-alpha.4 兼容：空侧栏插槽（sidebarOccupied=false）零�
   assert.equal(env.stats().winListeners, 0);
   assert.equal(env.stats().docListeners, 0);
 });
+
+test("DSH 0.3.0-rc.1 兼容：DragHandle moved 守卫与宽度持久化协同、shell.bottom 突变过滤及 ModuleLoader 双注册", async () => {
+  const env = createTestEnv({ sbPrefix: "hHd-Xa", afPrefix: "pI_x6G" });
+
+  // 构造 DSH 0.3.0-rc.1 shell.bottom（承载 devtools.bottom.tab）
+  const bottomRow = env.doc.createElement("div");
+  bottomRow.className = "pI_x6G_bottomRow";
+  bottomRow.setAttribute("data-shell-bottom", "");
+  const bottomSlot = env.doc.createElement("div");
+  bottomSlot.setAttribute("data-slot", "shell.bottom");
+  bottomRow.appendChild(bottomSlot);
+  env.frame.appendChild(bottomRow);
+
+  // 构造侧边栏 DragHandle（模拟 DSH 0.3.0-rc.1 moved 守卫：静止点击不触发 onDrag，真实拖拽释放提交宽度）
+  const handle = env.doc.createElement("div");
+  handle.className = "pI_x6G_handle";
+  handle.setAttribute("data-side", "sidebar");
+  handle._rect = { left: 276, top: 0, right: 284, bottom: 800, width: 8, height: 800 };
+  env.frame.appendChild(handle);
+
+  const cleanup = env.applyPlugin();
+
+  // 1) 验证 __ModuleLoader__ 双模块 ID 注册与首轮同步挂载（applyPlugin 内部已校验 dsh-codex-rail 与 dsh-codex-sidebar）
+  assert.equal(typeof env.win.__ModuleLoader__.load, "function");
+  assert.ok(env.doc.getElementById("dsh-codex-sidebar-rail"), "首轮同步应挂载活动栏");
+
+  // 2) shell.bottom 内部高频 DOM 变动不应触发侧边栏活动栏重扫（不隐藏/误采集底栏按钮）
+  const devtoolsBtn = env.doc.createElement("button");
+  devtoolsBtn.setAttribute("data-dsh-plugin", "devtools-bottom-tab");
+  devtoolsBtn.textContent = "Console";
+  bottomSlot.appendChild(devtoolsBtn);
+  await env.flushMicrotasks();
+  env.advanceTime(120);
+  assert.equal(devtoolsBtn.classList.contains("dsh-codex-hide-source"), false, "shell.bottom 内按钮绝不能被误隐藏");
+  assert.equal(env.doc.getElementById("dsh-codex-sidebar-tools").querySelector('[data-key="devtools-bottom-tab"]'), null, "shell.bottom 内按钮绝不能被误采集进活动栏");
+
+  // 3) 模拟 DSH 0.3.0-rc.1 DragHandle：静止点击（pointerdown -> pointerup 同坐标）不得触发 cancel，保持原生 moved 守卫行为
+  let nativeCancelCount = 0;
+  let stationaryUpCount = 0;
+  handle.addEventListener("pointercancel", () => { nativeCancelCount++; });
+  handle.addEventListener("pointerup", () => { stationaryUpCount++; });
+  handle.dispatchEvent({ type: "pointerdown", button: 0, pointerId: 11, clientX: 280, clientY: 120, bubbles: true });
+  handle.dispatchEvent({ type: "pointerup", button: 0, pointerId: 11, clientX: 280, clientY: 120, bubbles: true });
+  assert.equal(nativeCancelCount, 0, "未移动点击不应派发 pointercancel");
+  assert.equal(stationaryUpCount, 1, "未移动点击应完整放行给原生 DragHandle moved 守卫处理");
+  assert.equal(env.doc.documentElement.hasAttribute("data-codex-dragging"), false, "松手后应退出拖拽态");
+
+  // 4) 真实右拖（zoom=1）释放时应放行原生 pointerup 以触发 DSH 0.3.0-rc.1 saveLayoutWidths 持久化，同时 pointermove 被幽灵分割线拦截
+  let nativeMoveCount = 0;
+  let nativeUpCount = 0;
+  handle.addEventListener("pointermove", () => { nativeMoveCount++; });
+  handle.addEventListener("pointerup", () => { nativeUpCount++; });
+  handle.dispatchEvent({ type: "pointerdown", button: 0, pointerId: 12, clientX: 280, clientY: 120, bubbles: true });
+  handle.dispatchEvent({ type: "pointermove", pointerId: 12, clientX: 340, clientY: 120, bubbles: true });
+  env.advanceTime(20);
+  assert.equal(nativeMoveCount, 0, "幽灵分割线应通过 stopImmediatePropagation 拦截原生 pointermove");
+  assert.equal(env.doc.getElementById("dsh-codex-drag-sash").classList.contains("visible"), true, "真实移动应激活幽灵分割线");
+  handle.dispatchEvent({ type: "pointerup", button: 0, pointerId: 12, clientX: 340, clientY: 120, bubbles: true });
+  assert.equal(nativeUpCount, 1, "zoom=1 释放时应保留原生 pointerup 供 DragHandle 提交并持久化列宽");
+  assert.equal(env.doc.documentElement.hasAttribute("data-codex-dragging"), false);
+
+  cleanup();
+  assert.equal(env.stats().timeouts, 0);
+  assert.equal(env.stats().intervals, 0);
+  assert.equal(env.stats().mutationObservers, 0);
+  assert.equal(env.stats().resizeObservers, 0);
+  assert.equal(env.stats().winListeners, 0);
+  assert.equal(env.stats().docListeners, 0);
+});

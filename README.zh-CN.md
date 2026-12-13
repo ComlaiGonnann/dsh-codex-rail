@@ -2,7 +2,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/DSH-Plugin-blue?style=flat-square" alt="DSH Plugin" />
-  <img src="https://img.shields.io/badge/Version-1.3.19-green?style=flat-square" alt="Version 1.3.19" />
+  <img src="https://img.shields.io/badge/Version-1.3.20-green?style=flat-square" alt="Version 1.3.20" />
   <img src="https://img.shields.io/badge/License-MIT-purple?style=flat-square" alt="License MIT" />
   <img src="https://img.shields.io/badge/Vibe%20Coding-%E2%9C%A8-orange?style=flat-square" alt="Vibe Coding" />
 </p>
@@ -24,8 +24,8 @@
 - ⚡ **Hover Peek 零跳动预览与 GPU 幽灵分割线拖拽进阶（`v1.3.17`）**  
   折叠态悬停预览通过 `data-codex-peeking` 锁定活动栏坐标，彻底消除新会话入口显隐导致的 40px 上下跳动并避免误抢主页运行态提示；GPU `translate3d` 拖拽预览支持左拖 `< 148px` 自动收起（保留原宽）、右侧栏 `CENTER_MIN = 400` 边界钳位、双侧手柄双击重置默认宽度、`pageZoom` 缩放精确落盘、`contain: style` 防浮层裁剪及 `_regionArea` 流式输出零全量重扫描节流。
 
-- 🔄 **DSH 0.2.3-alpha 全面适配与运行时 CSS 前缀自检**  
-  已完成对上游 **DSH 0.2.3-alpha**（`@deepseek-ai/dsh@0.2.3-alpha.4` / `dsh-v0.2.3-alpha.4` 与 `0.2.3-alpha.1 ~ alpha.3`）与 **0.2.2-rc.5** 及桌面端构建的全面验证与适配。支持 React 19（`^18.2.0 || ^19.0.0`）Peer 依赖、空侧栏插槽零留白让位（`data-codex-has-sidebar` 对齐 `sidebarOccupied`）、抽屉模式 `transform: none` 浮层兼容、`SessionPanelToggle` 活动胶囊共存、新版插槽 `[data-slot-item]` / `[data-slot-children]` 包裹结构、macOS 全屏态侧栏不透明背景同步（`--dsw-specific-sidebar-fill`）、运行时 CSS Module 哈希前缀自检（`_regionArea` / `_sidebarCol`，兼容 `hHd-Xa_`/`pI_x6G_` 与 `wtg9ga_`/`mP3x-q_`）、`sidebar.panel.trailing` 变更审阅计数角标提取（过滤 `visuallyHidden`），并隔离 `settings.notice` / `settings.launcher.notifications` 账号通知卡片避免被 36px 槽位挤压。
+- 🔄 **DSH 0.3.0-rc / 0.2.3-alpha 全面适配与运行时 CSS 前缀自检**  
+  已完成对上游 **DSH 0.3.0**（`@deepseek-ai/dsh@0.3.0-rc.1` / `dsh-v0.3.0-rc.1` 与 `0.3.0-alpha.1`）、**DSH 0.2.3-alpha**（`0.2.3-alpha.1 ~ alpha.4`）与 **0.2.2-rc.5** 及桌面端构建的全面验证与适配。支持 React 19（`^18.2.0 || ^19.0.0`）Peer 依赖、`AppFrame` `DragHandle` 静止点击零覆盖与 `dsh.layout.widths` 列宽持久化协同、`shell.bottom`（`devtools.bottom.tab`）底部扩展区 DOM 变更静默过滤、空侧栏插槽零留白让位（`data-codex-has-sidebar` 对齐 `sidebarOccupied`）、抽屉模式 `transform: none` 浮层兼容、`SessionPanelToggle` 活动胶囊共存、新版插槽 `[data-slot-item]` / `[data-slot-children]` 包裹结构、macOS 全屏态侧栏不透明背景同步（`--dsw-specific-sidebar-fill`）、运行时 CSS Module 哈希前缀自检（`_regionArea` / `_sidebarCol`，兼容 `hHd-Xa_`/`pI_x6G_` 与 `wtg9ga_`/`mP3x-q_`）、`sidebar.panel.trailing` 变更审阅计数角标提取（过滤 `visuallyHidden`），并隔离 `settings.notice` / `settings.launcher.notifications` 账号通知卡片避免被 36px 槽位挤压。
 
 - 🎨 **原生 DSH Design Token 融合与原生拖拽调宽**  
   深度接入 DSH 原生 `--dsw-*` 设计令牌（`--dsw-specific-sidebar-fill`、`--dsw-alias-border-l3`、`--dsw-radius-md` 等），完整保留 `AppFrame` 原生网格与拖动手柄，实现 100% 原生手感的侧边栏左右自由拉伸。
@@ -120,7 +120,7 @@ mklink /J "%USERPROFILE%\.dsh\packages\dsh-codex-rail" "你的本地仓库路径
 ```
 
 ## ⚙️ 兼容性说明
-- **兼容 DSH 版本**：`>= 0.1.1-rc.1`（全面测试并完美兼容 DSH 0.2.0 / 0.2.1-rc.1 ~ rc.5 / 0.2.2-alpha.2 ~ alpha.3 / 0.2.2-rc.1 ~ rc.5 / 0.2.3-alpha.1 ~ alpha.4 Desktop 与 Web）
+- **兼容 DSH 版本**：`>= 0.1.1-rc.1`（全面测试并完美兼容 DSH 0.2.0 / 0.2.1-rc.1 ~ rc.5 / 0.2.2-alpha.2 ~ alpha.3 / 0.2.2-rc.1 ~ rc.5 / 0.2.3-alpha.1 ~ alpha.4 / 0.3.0-alpha.1 ~ rc.1 Desktop 与 Web）
 - **适用平台**：Windows / macOS / Linux
 
 ## 📄 开源许可
