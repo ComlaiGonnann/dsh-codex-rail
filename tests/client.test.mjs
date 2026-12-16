@@ -2219,3 +2219,62 @@ test("DSH 0.3.0-rc.1 兼容：DragHandle moved 守卫与宽度持久化协同、
   assert.equal(env.stats().winListeners, 0);
   assert.equal(env.stats().docListeners, 0);
 });
+
+test("DSH 0.3.0-rc.3 兼容：CUA shell.overlay / app-cast.overlay 突变过滤与 FloatLayer 拖拽隔离", async () => {
+  const env = createTestEnv({ sbPrefix: "hHd-Xa", afPrefix: "pI_x6G" });
+
+  // 构造 DSH 0.3.0-rc.3 AppFrame 中的 shell.overlay 层
+  const overlayLayer = env.doc.createElement("div");
+  overlayLayer.className = "pI_x6G_overlayLayer";
+  overlayLayer.setAttribute("data-shell-overlay", "");
+  const overlaySlot = env.doc.createElement("div");
+  overlaySlot.setAttribute("data-slot", "shell.overlay");
+  overlayLayer.appendChild(overlaySlot);
+  env.frame.appendChild(overlayLayer);
+
+  const cleanup = env.applyPlugin();
+  const railTools = env.doc.getElementById("dsh-codex-sidebar-tools");
+  assert.ok(railTools, "首轮同步应挂载活动栏工具区");
+
+  // 1) shell.overlay 与 app-cast.overlay 内部按钮/指针动画（含 data-dragging）不应触发误采集，也不应进入侧边栏拖拽态
+  const castPanel = env.doc.createElement("section");
+  castPanel.setAttribute("data-slot", "app-cast.overlay");
+  const castBtn = env.doc.createElement("button");
+  castBtn.setAttribute("data-dsh-plugin", "cua-cast-action");
+  castBtn.textContent = "Open permissions";
+  castPanel.appendChild(castBtn);
+  overlaySlot.appendChild(castPanel);
+  castPanel.setAttribute("data-dragging", "");
+  await env.flushMicrotasks();
+  env.advanceTime(120);
+
+  assert.equal(castBtn.classList.contains("dsh-codex-hide-source"), false, "shell.overlay 内按钮绝不能被误隐藏");
+  assert.equal(railTools.querySelector('[data-key="cua-cast-action"]'), null, "shell.overlay 内按钮绝不能被误采集进活动栏");
+  assert.equal(env.doc.documentElement.hasAttribute("data-codex-dragging"), false, "app-cast FloatLayer 面板拖拽不应触发侧边栏列宽拖拽态");
+
+  castPanel.removeAttribute("data-dragging");
+  await env.flushMicrotasks();
+
+  // 2) 验证 portalled FloatLayer（挂在 body 下但带 app-cast.overlay）同样不触发误采集
+  const portalLayer = env.doc.createElement("div");
+  const portalPanel = env.doc.createElement("section");
+  const portalOverlay = env.doc.createElement("div");
+  portalOverlay.setAttribute("data-slot", "app-cast.overlay");
+  const pointerEl = env.doc.createElement("div");
+  pointerEl.className = "cua-pointer-track";
+  portalOverlay.appendChild(pointerEl);
+  portalPanel.appendChild(portalOverlay);
+  portalLayer.appendChild(portalPanel);
+  env.doc.body.appendChild(portalLayer);
+  await env.flushMicrotasks();
+  env.advanceTime(120);
+  assert.equal(env.doc.documentElement.hasAttribute("data-codex-dragging"), false);
+
+  cleanup();
+  assert.equal(env.stats().timeouts, 0);
+  assert.equal(env.stats().intervals, 0);
+  assert.equal(env.stats().mutationObservers, 0);
+  assert.equal(env.stats().resizeObservers, 0);
+  assert.equal(env.stats().winListeners, 0);
+  assert.equal(env.stats().docListeners, 0);
+});
