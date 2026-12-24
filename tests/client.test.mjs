@@ -2278,3 +2278,101 @@ test("DSH 0.3.0-rc.3 兼容：CUA shell.overlay / app-cast.overlay 突变过滤�
   assert.equal(env.stats().winListeners, 0);
   assert.equal(env.stats().docListeners, 0);
 });
+
+test("DSH 0.3.0-rc.4 ~ rc.5 & 0.4.0-alpha.1 兼容：data-rightbar-instant 切换隔离、工作区插槽、插件管理双栏手柄与 CodeMirror 快捷键保留", async () => {
+  const env = createTestEnv({ sbPrefix: "hHd-Xa", afPrefix: "pI_x6G" });
+
+  // 构造 DSH 0.4.0-alpha.1 插件管理双栏导航面板（位于 centerCol > [data-global-panel]）与内部拖拽手柄
+  const centerCol = env.doc.createElement("div");
+  centerCol.className = "pI_x6G_centerCol";
+  const globalPanel = env.doc.createElement("div");
+  globalPanel.setAttribute("data-global-panel", "");
+  const pluginResizeHandle = env.doc.createElement("div");
+  pluginResizeHandle.setAttribute("role", "separator");
+  pluginResizeHandle.setAttribute("data-width-handle", "");
+  globalPanel.appendChild(pluginResizeHandle);
+  centerCol.appendChild(globalPanel);
+  env.frame.appendChild(centerCol);
+
+  // 构造 DSH 0.4.0-alpha.1 右侧栏 CodeMirror 文件预览编辑器
+  const rightbarCol = env.doc.createElement("div");
+  rightbarCol.className = "pI_x6G_rightbarCol";
+  rightbarCol.setAttribute("data-rightbar-col", "");
+  const rightPanel = env.doc.createElement("div");
+  rightPanel.setAttribute("data-sidebar-right-panel", "");
+  const cmContent = env.doc.createElement("div");
+  cmContent.className = "cm-content";
+  cmContent.setAttribute("contenteditable", "true");
+  cmContent.setAttribute("role", "textbox");
+  rightPanel.appendChild(cmContent);
+  rightbarCol.appendChild(rightPanel);
+  env.frame.appendChild(rightbarCol);
+
+  const cleanup = env.applyPlugin();
+  const railTools = env.doc.getElementById("dsh-codex-sidebar-tools");
+  assert.ok(railTools, "首轮同步应挂载活动栏工具区");
+
+  // 1) AppFrame data-rightbar-instant 切换（切换会话时消除右栏过渡重排）不应触发侧边栏拖拽态
+  env.frame.setAttribute("data-rightbar-instant", "");
+  await env.flushMicrotasks();
+  env.advanceTime(120);
+  assert.equal(env.doc.documentElement.hasAttribute("data-codex-dragging"), false);
+  env.frame.removeAttribute("data-rightbar-instant");
+
+  // 2) ui-workspace 在 _regionArea 内新增的工作区操作/标记插槽（sidebar.workspaces.header.action / sidebar.session.row.trailing）不应被误隐藏或误采集
+  const regionArea = env.sidebarRoot.querySelector(".hHd-Xa_regionArea");
+  const wsHeaderAction = env.doc.createElement("button");
+  wsHeaderAction.setAttribute("data-slot", "sidebar.workspaces.header.action");
+  wsHeaderAction.setAttribute("data-dsh-plugin", "workspace-header-action");
+  wsHeaderAction.textContent = "Edit workspace";
+  const rowTrailingBtn = env.doc.createElement("button");
+  rowTrailingBtn.setAttribute("data-slot", "sidebar.session.row.trailing");
+  rowTrailingBtn.textContent = "Mark";
+  regionArea.appendChild(wsHeaderAction);
+  regionArea.appendChild(rowTrailingBtn);
+  await env.flushMicrotasks();
+  env.advanceTime(120);
+
+  assert.equal(wsHeaderAction.classList.contains("dsh-codex-hide-source"), false, "工作区 header.action 不得被隐藏");
+  assert.equal(rowTrailingBtn.classList.contains("dsh-codex-hide-source"), false, "工作区 session.row.trailing 不得被隐藏");
+  assert.equal(railTools.querySelector('[data-key="workspace-header-action"]'), null, "工作区内部插槽按钮不得被采集进活动栏");
+
+  // 3) 插件管理双栏导航内部拖拽手柄不得触发 AppFrame data-codex-dragging 或 DragSash
+  pluginResizeHandle.dispatchEvent({ type: "pointerdown", button: 0, pointerId: 21, clientX: 420, clientY: 200, bubbles: true });
+  pluginResizeHandle.dispatchEvent({ type: "pointermove", pointerId: 21, clientX: 460, clientY: 200, bubbles: true });
+  assert.equal(env.doc.documentElement.hasAttribute("data-codex-dragging"), false, "全局面板内部手柄不得触发主框架拖拽态");
+  pluginResizeHandle.dispatchEvent({ type: "pointerup", button: 0, pointerId: 21, clientX: 460, clientY: 200, bubbles: true });
+
+  // 4) 右侧栏 CodeMirror 编辑器内按 Alt+ArrowLeft 不应被会话历史导航抢占
+  const s1 = env.doc.createElement("div");
+  s1.setAttribute("data-row-key", "session:cm-1");
+  const s2 = env.doc.createElement("div");
+  s2.setAttribute("data-row-key", "session:cm-2");
+  regionArea.appendChild(s1);
+  regionArea.appendChild(s2);
+  s1.dispatchEvent({ type: "click", bubbles: true });
+  s2.dispatchEvent({ type: "click", bubbles: true });
+  const backBtn = env.doc.getElementById("dsh-codex-btn-back");
+  assert.equal(backBtn.disabled, false, "存在历史记录时后退按钮应可用");
+
+  let defaultPreventedInCm = false;
+  env.win.dispatchEvent({
+    type: "keydown",
+    key: "ArrowLeft",
+    altKey: true,
+    ctrlKey: false,
+    metaKey: false,
+    shiftKey: false,
+    target: cmContent,
+    preventDefault() { defaultPreventedInCm = true; }
+  });
+  assert.equal(defaultPreventedInCm, false, "CodeMirror 编辑器内的 Alt+← 不应被历史导航拦截");
+
+  cleanup();
+  assert.equal(env.stats().timeouts, 0);
+  assert.equal(env.stats().intervals, 0);
+  assert.equal(env.stats().mutationObservers, 0);
+  assert.equal(env.stats().resizeObservers, 0);
+  assert.equal(env.stats().winListeners, 0);
+  assert.equal(env.stats().docListeners, 0);
+});
