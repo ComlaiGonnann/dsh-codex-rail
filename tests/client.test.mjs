@@ -2376,3 +2376,80 @@ test("DSH 0.3.0-rc.4 ~ rc.5 & 0.4.0-alpha.1 兼容：data-rightbar-instant 切�
   assert.equal(env.stats().winListeners, 0);
   assert.equal(env.stats().docListeners, 0);
 });
+
+test("DSH 0.4.0-alpha.2 ~ 0.4.0-rc.1 兼容：全文搜索结果行 Hover Peek 点击收起、行内动作隔离与滚动列表突变过滤", async () => {
+  const env = createTestEnv({ sbPrefix: "hHd-Xa", afPrefix: "pI_x6G", reducedMotion: true });
+  env.frame.setAttribute("data-sidebar-collapsed", "true");
+  env.frame.setAttribute("data-rightbar-collapsed", "true");
+  env.sidebarRoot.classList.add("hHd-Xa_collapsed");
+
+  const listArea = env.doc.createElement("div");
+  listArea.className = "ws-listArea";
+  listArea.setAttribute("data-sidebar-list-area", "");
+  const treeBody = env.doc.createElement("div");
+  treeBody.className = "ws-treeBody";
+  listArea.appendChild(treeBody);
+  env.regionArea.appendChild(listArea);
+
+  const searchRow = env.doc.createElement("div");
+  searchRow.className = "rows_searchResultRow";
+  searchRow.setAttribute("role", "treeitem");
+  searchRow.setAttribute("aria-selected", "false");
+  const titleEl = env.doc.createElement("span");
+  titleEl.className = "rows_searchResultTitle";
+  titleEl.textContent = "匹配到的历史会话";
+  const rowActions = env.doc.createElement("span");
+  rowActions.className = "rows_rowActions";
+  const unarchiveBtn = env.doc.createElement("button");
+  unarchiveBtn.type = "button";
+  unarchiveBtn.setAttribute("aria-label", "取消归档");
+  rowActions.appendChild(unarchiveBtn);
+  searchRow.appendChild(titleEl);
+  searchRow.appendChild(rowActions);
+  treeBody.appendChild(searchRow);
+
+  const cleanup = env.applyPlugin();
+  const titleToggle = env.doc.getElementById("dsh-codex-btn-title-toggle");
+
+  // 1) 全文搜索结果动态更新（位于 _regionArea > [data-sidebar-list-area] 内）不应触发全量 panelList 扫描
+  await env.flushMicrotasks();
+  env.advanceTime(120);
+  let panelQueries = 0;
+  const origQueryAll = env.panelList.querySelectorAll.bind(env.panelList);
+  env.panelList.querySelectorAll = (sel) => {
+    panelQueries++;
+    return origQueryAll(sel);
+  };
+  const extraHit = env.doc.createElement("div");
+  extraHit.className = "rows_searchResultRow";
+  extraHit.setAttribute("role", "treeitem");
+  treeBody.appendChild(extraHit);
+  await env.flushMicrotasks();
+  env.advanceTime(120);
+  assert.equal(panelQueries, 0, "[data-sidebar-list-area] 内流式搜索结果变更不得触发全量 syncAll()");
+
+  // 2) Hover Peek 打开后，点击搜索结果行内的 rowActions（取消归档）不应关闭预览
+  titleToggle.dispatchEvent({ type: "pointerover", bubbles: true, pointerType: "mouse" });
+  env.advanceTime(250);
+  await env.flushMicrotasks();
+  assert.equal(env.frame.getAttribute("data-codex-sidebar-peek"), "open");
+
+  unarchiveBtn.dispatchEvent({ type: "click", bubbles: true });
+  assert.equal(env.frame.getAttribute("data-codex-sidebar-peek"), "open", "点击搜索结果行内 _rowActions 按钮不应提前收起 Hover Peek");
+
+  // 3) 点击搜索结果行本身（SearchResultItem 无 data-row-key）应触发 Hover Peek 收起
+  titleEl.dispatchEvent({ type: "click", bubbles: true });
+  assert.equal(env.frame.getAttribute("data-codex-sidebar-peek"), "closing", "点击全文搜索结果行应立即进入收起态");
+  env.advanceTime(300);
+  await env.flushMicrotasks();
+  assert.equal(env.frame.hasAttribute("data-codex-sidebar-peek"), false, "点击全文搜索结果行应自动收起 Hover Peek");
+  assert.equal(env.frame.hasAttribute("data-sidebar-collapsed"), true, "收起后工作区恢复折叠态");
+
+  cleanup();
+  assert.equal(env.stats().timeouts, 0);
+  assert.equal(env.stats().intervals, 0);
+  assert.equal(env.stats().mutationObservers, 0);
+  assert.equal(env.stats().resizeObservers, 0);
+  assert.equal(env.stats().winListeners, 0);
+  assert.equal(env.stats().docListeners, 0);
+});
