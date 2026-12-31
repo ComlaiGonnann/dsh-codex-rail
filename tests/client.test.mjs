@@ -2453,3 +2453,82 @@ test("DSH 0.4.0-alpha.2 ~ 0.4.0-rc.1 兼容：全文搜索结果行 Hover Peek �
   assert.equal(env.stats().winListeners, 0);
   assert.equal(env.stats().docListeners, 0);
 });
+
+test("DSH 0.4.0-rc.2 & 0.4.1-alpha.1 兼容：Windows 折叠态 [data-windows-menu] 104px 避让、.windowsTitlebar 作用域及 CodeViewer 查找框快捷键保留", async () => {
+  const env = createTestEnv({ sbPrefix: "hHd-Xa", afPrefix: "pI_x6G", windowsTitlebar: true });
+  env.doc.documentElement.setAttribute("data-windows-sidebar-collapsed", "");
+  env.frame.setAttribute("data-sidebar-collapsed", "true");
+  env.sidebarRoot.classList.add("hHd-Xa_windowsTitlebar", "hHd-Xa_collapsed");
+
+  const windowsMenu = env.doc.createElement("div");
+  windowsMenu.setAttribute("data-windows-menu", "");
+  env.doc.body.appendChild(windowsMenu);
+
+  const rightbarCol = env.doc.createElement("div");
+  rightbarCol.className = "pI_x6G_rightbarCol";
+  rightbarCol.setAttribute("data-rightbar-col", "");
+  rightbarCol.style.setProperty("--dsh-windows-sidebar-width", "0px");
+  const rightPanel = env.doc.createElement("div");
+  rightPanel.setAttribute("data-sidebar-right-panel", "push");
+  rightPanel.setAttribute("data-sidebar-right-split", "true");
+  const cmSearchInput = env.doc.createElement("input");
+  cmSearchInput.setAttribute("main-field", "");
+  rightPanel.appendChild(cmSearchInput);
+  rightbarCol.appendChild(rightPanel);
+  env.frame.appendChild(rightbarCol);
+
+  const cleanup = env.applyPlugin();
+  await env.flushMicrotasks();
+  env.advanceTime(120);
+
+  const styleEl = env.doc.getElementById("dsh-codex-sidebar-style");
+  assert.ok(styleEl, "应注入样式表");
+  assert.match(
+    styleEl.textContent,
+    /html\[data-codex-has-sidebar\]\[data-windows-titlebar\]:not\(\[data-fullscreen\]\)\[data-windows-sidebar-collapsed\] \[data-windows-menu\]/,
+    "应直接覆写 DSH 0.4.0-rc.2+ [data-windows-menu] 在折叠态下的 --dsh-windows-menu-start: 84px"
+  );
+  assert.match(
+    styleEl.textContent,
+    /#root \.hHd-Xa_collapsed \.hHd-Xa_panelList/,
+    "应保留比 .windowsTitlebar.collapsed .panelList 更高优先级的隐藏定位规则"
+  );
+  assert.match(
+    styleEl.textContent,
+    /var\(--dsw-radius-md/,
+    "活动栏圆角应继承 DSH 0.4.1-alpha.1 --dsw-corner-radius-scale 缩放令牌"
+  );
+
+  // CodeViewer (.cm-search input) 内 Alt+ArrowLeft 不应被会话历史导航劫持
+  const regionArea = env.sidebarRoot.querySelector(".hHd-Xa_regionArea");
+  const s1 = env.doc.createElement("div");
+  s1.setAttribute("data-row-key", "session:cv-1");
+  const s2 = env.doc.createElement("div");
+  s2.setAttribute("data-row-key", "session:cv-2");
+  regionArea.appendChild(s1);
+  regionArea.appendChild(s2);
+  s1.dispatchEvent({ type: "click", bubbles: true });
+  s2.dispatchEvent({ type: "click", bubbles: true });
+  assert.equal(env.doc.getElementById("dsh-codex-btn-back").disabled, false);
+
+  let prevented = false;
+  env.win.dispatchEvent({
+    type: "keydown",
+    key: "ArrowLeft",
+    altKey: true,
+    ctrlKey: false,
+    metaKey: false,
+    shiftKey: false,
+    target: cmSearchInput,
+    preventDefault() { prevented = true; }
+  });
+  assert.equal(prevented, false, "ui-code-viewer 查找输入框内的 Alt+← 不应被历史导航抢占");
+
+  cleanup();
+  assert.equal(env.stats().timeouts, 0);
+  assert.equal(env.stats().intervals, 0);
+  assert.equal(env.stats().mutationObservers, 0);
+  assert.equal(env.stats().resizeObservers, 0);
+  assert.equal(env.stats().winListeners, 0);
+  assert.equal(env.stats().docListeners, 0);
+});
