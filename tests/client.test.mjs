@@ -2532,3 +2532,96 @@ test("DSH 0.4.0-rc.2 & 0.4.1-alpha.1 兼容：Windows 折叠态 [data-windows-me
   assert.equal(env.stats().winListeners, 0);
   assert.equal(env.stats().docListeners, 0);
 });
+
+test("DSH 0.4.1-alpha.2 兼容：Cordis ctx.get 单参数约束、ui-code-viewer UTF-8 编辑态快捷键保留与 shell.overlay 提示静默过滤", async () => {
+  const env = createTestEnv({ sbPrefix: "hHd-Xa", afPrefix: "pI_x6G" });
+
+  // 严格模拟 Cordis 4.3+ 移除 strict 参数：若调用方传入第 2 个参数则直接抛出异常
+  const strictGet = (name, ...extra) => {
+    if (extra.length > 0) throw new TypeError(`ctx.get(${name}) no longer accepts a second argument`);
+    if (name === "layout") return env.layout;
+    if (name === "uiWorkspace") return env.uiWorkspace;
+    return undefined;
+  };
+  delete env.ctx.layout;
+  env.ctx.get = strictGet;
+  env.ctx.root = { get: strictGet };
+
+  // 构建 ui-code-viewer UTF-8 编辑态 DOM (.cm-content[contenteditable="true"][role="textbox"])
+  const rightbarCol = env.doc.createElement("div");
+  rightbarCol.className = "pI_x6G_rightbarCol";
+  rightbarCol.setAttribute("data-rightbar-col", "");
+  const codeViewer = env.doc.createElement("div");
+  codeViewer.setAttribute("data-code-viewer", "");
+  const cmContent = env.doc.createElement("div");
+  cmContent.className = "cm-content";
+  cmContent.setAttribute("contenteditable", "true");
+  cmContent.setAttribute("role", "textbox");
+  codeViewer.appendChild(cmContent);
+  rightbarCol.appendChild(codeViewer);
+  env.frame.appendChild(rightbarCol);
+
+  const shellOverlay = env.doc.createElement("div");
+  shellOverlay.setAttribute("data-slot", "shell.overlay");
+  env.doc.body.appendChild(shellOverlay);
+
+  const cleanup = env.applyPlugin();
+  await env.flushMicrotasks();
+  env.advanceTime(120);
+
+  // 1) 通过严格单参数 ctx.get() 获取 uiWorkspace 并正常触发新会话与历史导航
+  const railNewBtn = env.doc.getElementById("dsh-codex-btn-rail-new");
+  assert.ok(railNewBtn, "活动栏新建会话按钮应已渲染");
+  railNewBtn.click();
+  assert.ok(env.uiWorkspace.selection.getSnapshot().sessionId.startsWith("s-new-"), "单参数 ctx.get('uiWorkspace') 应成功调用 startSession");
+
+  env.setSession("edit-1");
+  env.setSession("edit-2");
+
+  const backBtn = env.doc.getElementById("dsh-codex-btn-back");
+  assert.equal(backBtn.disabled, false, "历史栈就绪后后退按钮应可用");
+
+  // 2) ui-code-viewer UTF-8 编辑态 (.cm-content) 内 Alt+← 与鼠标侧键不应被历史导航劫持
+  let prevented = false;
+  env.win.dispatchEvent({
+    type: "keydown",
+    key: "ArrowLeft",
+    altKey: true,
+    ctrlKey: false,
+    metaKey: false,
+    shiftKey: false,
+    target: cmContent,
+    preventDefault() { prevented = true; }
+  });
+  assert.equal(prevented, false, "ui-code-viewer 编辑态 .cm-content 内 Alt+← 应保留系统/编辑器原生行为");
+
+  let mousePrevented = false;
+  env.win.dispatchEvent({
+    type: "mouseup",
+    button: 3,
+    target: cmContent,
+    preventDefault() { mousePrevented = true; }
+  });
+  assert.equal(mousePrevented, false, "ui-code-viewer 编辑态 .cm-content 内鼠标侧键应放行");
+  assert.equal(env.uiWorkspace.selection.getSnapshot().sessionId, "edit-2", "编辑态快捷键与侧键放行不应切换当前会话");
+
+  // 3) 后退按钮可通过严格单参数 ctx.get('uiWorkspace') 正常切换回 edit-1
+  backBtn.click();
+  assert.equal(env.uiWorkspace.selection.getSnapshot().sessionId, "edit-1", "点击后退应通过 uiWorkspace.openSession 返回 edit-1");
+
+  // 4) shell.overlay 内新增编辑失败 Toast 不应触发异常
+  const editToast = env.doc.createElement("div");
+  editToast.setAttribute("role", "status");
+  editToast.textContent = "保存失败";
+  shellOverlay.appendChild(editToast);
+  await env.flushMicrotasks();
+  env.advanceTime(120);
+
+  cleanup();
+  assert.equal(env.stats().timeouts, 0);
+  assert.equal(env.stats().intervals, 0);
+  assert.equal(env.stats().mutationObservers, 0);
+  assert.equal(env.stats().resizeObservers, 0);
+  assert.equal(env.stats().winListeners, 0);
+  assert.equal(env.stats().docListeners, 0);
+});
