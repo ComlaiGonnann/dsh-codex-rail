@@ -885,6 +885,7 @@ function createTestEnv(options = {}) {
   return {
     win, doc, root, frame, sidebarCol, centerCol, sidebarRoot, panelList, regionArea, footArea, settingsArea,
     layout, uiWorkspace, ctx, openedSessions,
+    console: sandbox.console,
     getToggleCount: () => toggleCount,
     getLastSidebarWidth: () => lastSetSidebarWidth,
     getLastRightbarWidth: () => lastSetRightbarWidth,
@@ -2618,6 +2619,67 @@ test("DSH 0.4.1-alpha.2 兼容：Cordis ctx.get 单参数约束、ui-code-viewer
   env.advanceTime(120);
 
   cleanup();
+  assert.equal(env.stats().timeouts, 0);
+  assert.equal(env.stats().intervals, 0);
+  assert.equal(env.stats().mutationObservers, 0);
+  assert.equal(env.stats().resizeObservers, 0);
+  assert.equal(env.stats().winListeners, 0);
+  assert.equal(env.stats().docListeners, 0);
+});
+
+test("Issue #1 诊断可见性、自定义选择器覆盖与 dsh.client.inject 包名校验", async () => {
+  // 1) 校验 package.json 不再引用已废弃的 @deepseek-ai/dsh-client-runtime
+  const pkg = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "..", "package.json"), "utf8"));
+  assert.ok(!pkg.dsh?.client?.inject?.includes("@deepseek-ai/dsh-client-runtime"), "dsh.client.inject 不应包含不存在的 @deepseek-ai/dsh-client-runtime");
+  assert.ok(pkg.dsh?.client?.inject?.includes("@deepseek-ai/dsh-client-ui-layout"), "dsh.client.inject 应指向真实存在的 @deepseek-ai/dsh-client-ui-layout");
+
+  // 2) 缺失关键宿主锚点时，html 标记 data-codex-rail=failed 且仅一次性 console.warn 汇总缺失锚点
+  const env = createTestEnv();
+  env.sidebarCol.innerHTML = "";
+  env.frame.remove();
+
+  const warns = [];
+  env.console.warn = (...args) => { warns.push(args.map((a) => typeof a === "string" ? a : JSON.stringify(a)).join(" ")); };
+
+  const cleanup = env.applyPlugin();
+  await env.flushMicrotasks();
+  env.advanceTime(120);
+
+  assert.equal(env.doc.documentElement.getAttribute("data-codex-rail"), "failed", "缺失宿主锚点时应写入 data-codex-rail=failed");
+  assert.equal(warns.filter((w) => w.includes("Missing host anchors")).length, 1, "缺失锚点告警应去重仅输出一次");
+
+  // 触发额外 DOM 变动不应重复刷屏告警
+  const ping = env.doc.createElement("div");
+  env.doc.body.appendChild(ping);
+  await env.flushMicrotasks();
+  env.advanceTime(120);
+  assert.equal(warns.filter((w) => w.includes("Missing host anchors")).length, 1, "相同缺失锚点状态不应重复刷屏");
+
+  // 3) 通过自定义选择器覆盖挂载非标准 DOM 结构后，应自动恢复为 data-codex-rail=ok 并识别自定义入口
+  const customFrame = env.doc.createElement("div");
+  customFrame.className = "custom-host-frame";
+  const customSidebar = env.doc.createElement("div");
+  customSidebar.className = "custom-host-sidebar";
+  const customEntry = env.doc.createElement("button");
+  customEntry.className = "custom-plugin-entry";
+  customEntry.textContent = "自定义面板";
+  customSidebar.appendChild(customEntry);
+  customFrame.appendChild(customSidebar);
+  env.win.__DSH_CODEX_RAIL_SELECTORS__ = {
+    appFrame: ".custom-host-frame",
+    sidebarRoot: ".custom-host-sidebar",
+    panelEntries: [".custom-plugin-entry"]
+  };
+  env.doc.body.appendChild(customFrame);
+  await env.flushMicrotasks();
+  env.advanceTime(120);
+
+  assert.equal(env.doc.documentElement.getAttribute("data-codex-rail"), "ok", "锚点恢复后应切换为 data-codex-rail=ok");
+  const toolsBox = env.doc.getElementById("dsh-codex-sidebar-tools");
+  assert.ok(toolsBox && toolsBox.children.length >= 1, "自定义 panelEntries 选择器应被活动栏接管渲染");
+
+  cleanup();
+  assert.equal(env.doc.documentElement.getAttribute("data-codex-rail"), null, "卸载清理后应移除 data-codex-rail 属性");
   assert.equal(env.stats().timeouts, 0);
   assert.equal(env.stats().intervals, 0);
   assert.equal(env.stats().mutationObservers, 0);
